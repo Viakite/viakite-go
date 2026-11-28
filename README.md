@@ -56,6 +56,26 @@ client.Identify(viakite.Identify{UserID: "u_123", Traits: viakite.Props{"plan": 
 
 Events go when 20 are waiting, every 10 seconds, and on `Flush`. Call `Shutdown` before the program exits, or the events still waiting are lost. In a short-lived job, call `client.Flush(ctx)` before it ends.
 
+## Logs
+
+Send log lines to Viakite Logs with the project's **public** key (`pk_live_…`, Settings → API keys):
+
+```go
+logs, err := viakite.NewLogs(os.Getenv("VIAKITE_PUBLIC_KEY"), viakite.WithService("api"))
+if err != nil {
+	log.Fatal(err)
+}
+defer logs.Close(context.Background())
+
+logs.Info(ctx, "order paid", "order_id", 42, "user.id", "u_123")
+logs.With("request_id", "r_1").Error(ctx, "payment failed", "err", err)
+
+// Or send every log/slog call:
+slog.SetDefault(slog.New(logs.Handler(&slog.HandlerOptions{AddSource: true})))
+```
+
+Lines go in batches (100 lines or every 2 seconds, gzipped over 8 KB) and failed requests are tried again. `Fatal` logs at level fatal and does not exit. Options: `WithService`, `WithEnvironment`, `WithRelease`, `WithHost`, `WithMinLevel`, `WithFlushAt`, `WithFlushInterval`, `WithMaxQueue`, `WithTraceContext`, `WithLogsEndpoint`, `WithLogsHTTPClient`, `WithLogsErrorHandler`.
+
 ## Options
 
 | Field | Default | Does |

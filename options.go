@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -45,6 +46,19 @@ type Options struct {
 	HTTPClient *http.Client
 	// Debug logs every request and answer with the standard logger.
 	Debug bool
+
+	// PublicKey (pk_live_… or pk_test_…) is the key error events are sent
+	// with; POST /v1/errors takes public keys only. Without it errors are
+	// not sent. Default: VIAKITE_PUBLIC_KEY.
+	PublicKey string
+	// ErrorsEndpoint is where error events go. Default: Endpoint with its
+	// last part, /events, changed to /errors (/errors is added when Endpoint
+	// doesn't end in /events).
+	ErrorsEndpoint string
+	// Release and Environment are put on every error event. Default: the
+	// VIAKITE_RELEASE and VIAKITE_ENV environment variables.
+	Release     string
+	Environment string
 }
 
 var keyPattern = regexp.MustCompile(`^sk_(live|test)_([a-z]{2})_[a-z0-9]+$`)
@@ -65,6 +79,7 @@ func (o Options) resolve() (Options, error) {
 	if o.Endpoint == "" {
 		o.Endpoint = fmt.Sprintf("https://%s.e.%s/v1/events", m[2], Domain)
 	}
+	o.resolveErrors()
 	if o.FlushAt <= 0 {
 		o.FlushAt = 20
 	}
@@ -89,4 +104,22 @@ func (o Options) resolve() (Options, error) {
 		o.HTTPClient = &http.Client{Timeout: o.Timeout}
 	}
 	return o, nil
+}
+
+// resolveErrors fills the error events' defaults from Endpoint and the
+// environment.
+func (o *Options) resolveErrors() {
+	o.PublicKey = strings.TrimSpace(o.PublicKey)
+	if o.PublicKey == "" {
+		o.PublicKey = strings.TrimSpace(os.Getenv("VIAKITE_PUBLIC_KEY"))
+	}
+	if o.ErrorsEndpoint == "" {
+		o.ErrorsEndpoint = strings.TrimSuffix(o.Endpoint, "/events") + "/errors"
+	}
+	if o.Release == "" {
+		o.Release = os.Getenv("VIAKITE_RELEASE")
+	}
+	if o.Environment == "" {
+		o.Environment = os.Getenv("VIAKITE_ENV")
+	}
 }

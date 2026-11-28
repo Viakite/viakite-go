@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.3.0 (2026-11-28)
+
+
+### Features
+
+* **errors:** SDK error capture, the Errors tab and guides
+
+## 1.2.0 (2026-11-28)
+
+
+### Features
+
+* **logs:** Viakite Logs SDKs, dashboard and docs
+
 ## 1.1.0 (2026-11-22)
 
 

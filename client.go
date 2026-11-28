@@ -30,6 +30,7 @@ type Client struct {
 	mu     sync.Mutex
 	queue  []wireEvent
 	closed bool
+	errs   errorQueue // error events, apart (errors_send.go)
 
 	sending sync.Mutex // one batch on the wire at a time
 	wake    chan struct{}
@@ -81,6 +82,9 @@ func (c *Client) Flush(ctx context.Context) error {
 	for {
 		batch := c.next()
 		if len(batch) == 0 {
+			if err := c.flushErrors(ctx); err != nil {
+				errs = append(errs, err)
+			}
 			return errors.Join(errs...)
 		}
 		if err := c.send(ctx, batch); err != nil {
