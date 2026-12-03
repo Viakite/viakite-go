@@ -40,6 +40,8 @@ type errorEvent struct {
 	TraceID     string            `json:"trace_id,omitempty"`
 	SpanID      string            `json:"span_id,omitempty"`
 	SDK         errorSDK          `json:"sdk"`
+
+	req *http.Request // the request WithRequest named, for release health
 }
 
 type errorUser struct {
@@ -158,7 +160,7 @@ func (c *Client) sendErrors(ctx context.Context, batch []json.RawMessage) error 
 				return &Error{Message: err.Error(), Events: len(batch)}
 			}
 		}
-		last = c.postErrors(ctx, body, len(batch))
+		last = c.postErrors(ctx, c.opts.ErrorsEndpoint, body, len(batch))
 		switch {
 		case last == nil:
 			return nil
@@ -185,9 +187,9 @@ func (c *Client) pauseErrors(d time.Duration) {
 	q.mu.Unlock()
 }
 
-// postErrors makes one try.
-func (c *Client) postErrors(ctx context.Context, body []byte, events int) *Error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.opts.ErrorsEndpoint, bytes.NewReader(body))
+// postErrors makes one try to url: the errors endpoint, or its /sessions.
+func (c *Client) postErrors(ctx context.Context, url string, body []byte, events int) *Error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
 		return &Error{Message: err.Error(), Events: events}
 	}
@@ -201,7 +203,7 @@ func (c *Client) postErrors(ctx context.Context, body []byte, events int) *Error
 	}
 	defer func() { _ = res.Body.Close() }()
 	answer, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
-	c.debugf("errors: %d %s", res.StatusCode, answer)
+	c.debugf("%s: %d %s", url, res.StatusCode, answer)
 	if res.StatusCode >= 200 && res.StatusCode < 300 {
 		return nil
 	}

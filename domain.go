@@ -1,7 +1,7 @@
 package viakite
 
 // Version is the SDK's version, sent in the User-Agent header.
-const Version = "1.3.0"
+const Version = "1.4.0"
 
 // Domain is the base domain of the default events address,
 // https://<region>.e.<Domain>/v1/events (docs/engineering/domains.md).

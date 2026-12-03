@@ -32,6 +32,8 @@ type Client struct {
 	closed bool
 	errs   errorQueue // error events, apart (errors_send.go)
 
+	sessions sessionCounter // requests for release health (errors_sessions.go)
+
 	sending sync.Mutex // one batch on the wire at a time
 	wake    chan struct{}
 	stop    chan struct{}
@@ -72,9 +74,10 @@ func (c *Client) Identify(i Identify) error {
 		TS: millis(i.Timestamp), UserID: i.UserID, Traits: i.Traits, IP: i.IP, UserAgent: i.UserAgent})
 }
 
-// Flush sends every event waiting now and returns once they are sent or
-// have failed for good. It returns the failures, joined; the events of a
-// failed batch are not tried again.
+// Flush sends every event waiting now, and the request counts of the
+// minutes that are over (all of them after Shutdown), and returns once they
+// are sent or have failed for good. It returns the failures, joined; the
+// events of a failed batch are not tried again.
 func (c *Client) Flush(ctx context.Context) error {
 	c.sending.Lock()
 	defer c.sending.Unlock()
@@ -82,9 +85,10 @@ func (c *Client) Flush(ctx context.Context) error {
 	for {
 		batch := c.next()
 		if len(batch) == 0 {
-			if err := c.flushErrors(ctx); err != nil {
-				errs = append(errs, err)
-			}
+			c.mu.Lock()
+			closed := c.closed
+			c.mu.Unlock()
+			errs = append(errs, c.flushErrors(ctx), c.flushSessions(ctx, closed))
 			return errors.Join(errs...)
 		}
 		if err := c.send(ctx, batch); err != nil {

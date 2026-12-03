@@ -59,6 +59,12 @@ type Options struct {
 	// VIAKITE_RELEASE and VIAKITE_ENV environment variables.
 	Release     string
 	Environment string
+	// DisableSessions turns release health off. Sessions are on by default
+	// with errors: Middleware counts every request it serves, per minute, as
+	// healthy, errored (CaptureError was called with its context or
+	// WithRequest) or crashed (a panic), and sends the counts once a minute
+	// and on Flush and Shutdown.
+	DisableSessions bool
 }
 
 var keyPattern = regexp.MustCompile(`^sk_(live|test)_([a-z]{2})_[a-z0-9]+$`)

@@ -91,6 +91,7 @@ func WithRequest(r *http.Request) ErrorOption {
 			req.Headers = map[string]string{"User-Agent": ua}
 		}
 		e.Request = req
+		e.req = r
 	}
 }
 
@@ -98,12 +99,15 @@ func WithRequest(r *http.Request) ErrorOption {
 // captured and the chain of errors it wraps, and returns the event's id
 // (32 hex characters). It returns "" when err is nil or the event was not
 // queued: the client is shut down, the queue is full, or the project is
-// over its spike limit. ctx is the caller's; it is not used yet.
+// over its spike limit. ctx is the caller's: when it is (or WithRequest
+// names) a request Middleware is serving, that request counts as errored
+// for release health.
 func (c *Client) CaptureError(ctx context.Context, err error, opts ...ErrorOption) string {
 	if err == nil {
 		return ""
 	}
 	e := c.newErrorEvent(ErrorLevelError, opts)
+	c.markErrored(ctx, e.req)
 	e.Exception = exceptionChain(err, callerFrames(), mechanism{Type: "generic", Handled: true})
 	return c.addError(e)
 }
@@ -146,6 +150,9 @@ func (c *Client) Recover(ctx context.Context) {
 
 // Middleware captures panics in next's handlers with the request's method,
 // URL and User-Agent, and answers 500 when the handler wrote nothing yet.
+// It also counts every request for release health (errors_sessions.go):
+// a panic makes it crashed, a CaptureError with its context or
+// WithRequest(r) errored; Options.DisableSessions turns that off.
 //
 // It does not panic again: net/http would only recover the panic itself,
 // log it a second time and cut the connection, so the client would get no
@@ -154,6 +161,8 @@ func (c *Client) Recover(ctx context.Context) {
 // a response on purpose, not a bug, so it is passed on and not captured.
 func (c *Client) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r, session := c.beginSession(r)
+		defer c.endSession(session)
 		rw := &recordingWriter{ResponseWriter: w}
 		defer func() {
 			v := recover()
@@ -163,6 +172,7 @@ func (c *Client) Middleware(next http.Handler) http.Handler {
 			if err, ok := v.(error); ok && errors.Is(err, http.ErrAbortHandler) {
 				panic(v)
 			}
+			session.mark(outcomeCrashed)
 			c.capturePanic(v, ErrorLevelError, WithRequest(r))
 			if !rw.wrote {
 				http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)

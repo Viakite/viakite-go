@@ -25,9 +25,14 @@ type fakeErrorsAPI struct {
 	headers  []http.Header
 	paths    []string
 	statuses []int
+	sessions []map[string]any // bodies posted to /sessions, kept apart
 }
 
 func (f *fakeErrorsAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if strings.HasSuffix(r.URL.Path, "/sessions") {
+		f.serveSessions(w, r)
+		return
+	}
 	var body struct {
 		Events []map[string]any `json:"events"`
 	}

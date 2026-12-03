@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0 (2026-12-03)
+
+
+### Features
+
+* **errors:** release health with sessions, crash-free rates and the Releases tab
+
 ## 1.3.0 (2026-11-28)
 
 
